@@ -75,7 +75,7 @@ Compared with the original project:
 - Each limit says where it comes from: verified (a selftest probe, or a recorded check), observed (Live refused a track at runtime) or unverified.
 
 **Genre profiles**
-- Ask for "a house track" and Claude builds from `genres/house.yaml`: tempo, swing, drum patterns per section, chords, bass, arrangement, mix targets and sounds that exist in every edition.
+- Ask for "a UK garage track" or "a house track" and Claude builds from `genres/ukg.yaml` or `genres/house.yaml`: tempo, swing, drum patterns per section, chords, bass, arrangement, mix targets and sounds that exist in every edition.
 - `list_genre_profiles`, `load_genre_profile` (optionally spelling the chords out in a key) and `validate_genre_profile`.
 - `check_against_profile` checks the Set against the profile (tempo, swing on the right parts, kick and backbeat rules per section, chords in key and vocabulary, sections, loudest section) and says what to fix.
 
@@ -279,7 +279,7 @@ Every selftest works on throwaway tracks and removes them afterwards. A few thin
 **Current counts:**
 - 76 MCP tools.
 - Remote Script 1.11.2.
-- 375 unit tests.
+- 377 unit tests.
 - 20 selftests. 19 run in the regular loop, each both ways. `selftest-save` is run deliberately on a new Set, because it really saves.
 
 **Dependencies:** the server needs PyYAML (for genre profiles), listed in `pyproject.toml`. If Claude Desktop is running the server, `uv sync` can't replace `.venv\Scripts\ableton-mcp.exe`; quit Claude Desktop first (tray icon > Quit), and its next start syncs the environment.
@@ -287,7 +287,7 @@ Every selftest works on throwaway tracks and removes them afterwards. A few thin
 ### Adding a genre profile
 
 1. Copy `genres/house.yaml` to `genres/<id>.yaml` (the `id` must equal the file name).
-2. Fill it in from the genre's general conventions, never from specific songs. The schema is in [genres/README.md](genres/README.md).
+2. Fill it in from the genre's general conventions, never from specific songs. The schema is in [genres/README.md](genres/README.md). Quote any text that contains a comma inside `{...}`: unquoted, YAML splits it (the validator reports this). Profiles so far: `house`, and `ukg` (built from the research notes in [docs/research/ukg.md](docs/research/ukg.md)).
 3. Check it: `validate_genre_profile("<id>")`, or the unit tests (every profile in `genres/` must validate).
 4. Check the checker: `uv run --no-sync python scripts\ableton_cli.py selftest-profilecheck --profile <id>` (and with `--via-server`).
 

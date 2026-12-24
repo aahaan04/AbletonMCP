@@ -99,7 +99,7 @@ Claude Desktop  <--stdio (MCP)-->  MCP server  <--TCP 127.0.0.1:9877 (JSON)-->  
 
 ## Quickstart
 
-Development and testing were done on Windows with Live 12. macOS uses the same steps with macOS paths; `save_set` is Windows only.
+Development and testing were done on Windows with Live 12 (Trial, then Intro). Any edition with control surface support works. macOS uses the same steps with macOS paths; `save_set` is Windows only.
 
 ### 1. Install uv
 
@@ -177,7 +177,7 @@ Claude Desktop starts the server once, when the app starts, and keeps it until t
 - **Windows:** right-click the tray icon > **Quit**, then reopen.
 - **macOS:** **Claude > Quit Claude** (Cmd+Q), then reopen.
 
-Do this again after every server update. Ask Claude to run `get_remote_script_info` to confirm that the server and Live report the same Remote Script version (currently 1.11.1).
+Do this again after every server update. Ask Claude to run `get_remote_script_info` to confirm that the server and Live report the same Remote Script version (currently 1.11.2).
 
 ---
 
@@ -215,7 +215,8 @@ Each tool's details are in [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
 - **Claude can't hear the audio.** Meters show level, not tone or balance.
 - **Meters are sampled, not true peak.** `measure_levels` polls Live's meters a few times per second (every 0.1 to 0.3 s, depending on the Set). Live's track meters also ignore solo, so read the master for what is actually heard.
 - **60-second tool limit.** Claude Desktop drops a tool call after 60 s. `measure_levels` keeps measuring in the background and returns a `job_id`, and follow-up calls collect one combined result.
-- **`save_set` is Windows only.** It automates Live's own Save dialog.
+- **`save_set` is Windows only.** It automates Live's own Save dialog, and refuses while another Live dialog is open.
+- **Edition limits apply.** Live Intro allows 16 audio and MIDI tracks and 2 return tracks, and a new Set already has two returns. When Live refuses a track, the Remote Script closes Live's "limited in this edition" notice and the tool says why. On Intro, put return effects on the existing returns A and B.
 
 Remaining gaps and next steps are tracked in [docs/CAPABILITIES.md](docs/CAPABILITIES.md). The first full-track run and what it changed are in [docs/E2E_RUN_1.md](docs/E2E_RUN_1.md).
 
@@ -262,8 +263,8 @@ Every selftest works on throwaway tracks and removes them afterwards. A few thin
 
 **Current counts:**
 - 71 MCP tools.
-- Remote Script 1.11.1.
-- 272 unit tests.
+- Remote Script 1.11.2.
+- 285 unit tests.
 - 18 selftests. 17 run in the regular loop, each both ways. `selftest-save` is run deliberately on a new Set, because it really saves.
 
 ---

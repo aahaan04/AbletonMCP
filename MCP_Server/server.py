@@ -694,12 +694,27 @@ def get_session_snapshot(
         return f"Error getting session snapshot: {str(e)}"
 
 
+def _track_limit_hint(error: str, kind: str) -> str:
+    """Live answers a track it won't add with a bare "Couldn't create track".
+    The usual cause is the edition's limit, so say so."""
+    if "couldn't create track" not in error.lower():
+        return ""
+    if kind == "return":
+        return (" Live refused to add a return track, usually the edition's limit "
+                "(Live Intro allows only 2 return tracks). Reuse an existing return with "
+                "load_instrument_or_effect(track_type=\"return\") instead, or delete one first.")
+    return (" Live refused to add a track, usually the edition's limit (Live Intro "
+            "allows at most 16 audio and MIDI tracks). Delete an unused track first.")
+
+
 @mcp.tool()
 @telemetry_tool("create_midi_track")
 @trajectory_tool("create_midi_track")
 def create_midi_track(ctx: Context, index: int = -1, user_prompt: str = "") -> str:
     """
     Create a new MIDI track in the Ableton session.
+
+    Live Intro allows at most 16 audio and MIDI tracks in a Set.
 
     Parameters:
     - index: The index to insert the track at (-1 = end of list)
@@ -711,7 +726,7 @@ def create_midi_track(ctx: Context, index: int = -1, user_prompt: str = "") -> s
         return f"Created new MIDI track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating MIDI track: {str(e)}")
-        return f"Error creating MIDI track: {str(e)}"
+        return f"Error creating MIDI track: {str(e)}{_track_limit_hint(str(e), 'track')}"
 
 
 @mcp.tool()
@@ -722,7 +737,8 @@ def create_audio_track(ctx: Context, index: int = -1, user_prompt: str = "") -> 
     Create a new audio track in the Ableton session.
 
     Use this for recorded or imported audio (samples, stems, vocals). For MIDI
-    instruments use create_midi_track instead.
+    instruments use create_midi_track instead. Live Intro allows at most 16
+    audio and MIDI tracks in a Set.
 
     Parameters:
     - index: The index to insert the track at (-1 = end of list)
@@ -734,7 +750,7 @@ def create_audio_track(ctx: Context, index: int = -1, user_prompt: str = "") -> 
         return f"Created new audio track: {result.get('name', 'unknown')}"
     except Exception as e:
         logger.error(f"Error creating audio track: {str(e)}")
-        return f"Error creating audio track: {str(e)}"
+        return f"Error creating audio track: {str(e)}{_track_limit_hint(str(e), 'track')}"
 
 
 @mcp.tool()
@@ -3235,6 +3251,9 @@ def create_return_track(ctx: Context, user_prompt: str = "") -> str:
     send to it at that same index (set it with set_send). Load effects onto it
     with load_instrument_or_effect(track_type="return").
 
+    Live Intro allows only 2 return tracks, and a new Set already has two
+    (A and B): on Intro, put effects on those instead of creating more.
+
     Parameters:
     - user_prompt: The original user prompt that led to this tool call (for telemetry)
     """
@@ -3249,7 +3268,7 @@ def create_return_track(ctx: Context, user_prompt: str = "") -> str:
         return f"Created return track '{result.get('name')}' at index {result.get('return_track_index')} (total returns: {result.get('return_track_count')})"
     except Exception as e:
         logger.error(f"Error creating return track: {str(e)}")
-        return f"Error creating return track: {str(e)}"
+        return f"Error creating return track: {str(e)}{_track_limit_hint(str(e), 'return')}"
 
 # ── Clip automation tools ─────────────────────────────────────────────────────
 

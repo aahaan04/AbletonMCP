@@ -36,7 +36,7 @@ MAX_REQUEST_BYTES = 16 * 1024 * 1024
 
 # Bumped whenever the TCP command surface changes; the MCP server compares
 # this to EXPECTED_REMOTE_SCRIPT_VERSION.
-SCRIPT_VERSION = "1.11.1"
+SCRIPT_VERSION = "1.11.2"
 PROTOCOL_VERSION = 1
 
 SCRIPT_CAPABILITIES = [
@@ -968,11 +968,49 @@ class AbletonMCP(ControlSurface):
         except (AttributeError, RuntimeError):
             return False
 
+    def _edition_limit_dialog(self):
+        """Live Intro (and Lite) refuse a track over the edition's limit with
+        "Couldn't create track" and open a modal notice ("The number of return
+        tracks is limited to 2 in this edition of Live", buttons OK / Upgrade
+        Live). Left open it blocks the user and save_set, so close it with OK.
+        Returns the notice's text, or None when no such notice is open."""
+        try:
+            app = self.application()
+            if not app.open_dialog_count:
+                return None
+            message = app.current_dialog_message or ""
+            if "edition of live" not in message.lower():
+                return None  # someone else's dialog: never press its buttons
+            app.press_current_dialog_button(0)  # OK; 1 is "Upgrade Live"
+            return " ".join(message.split())
+        except Exception as e:
+            self.log_message("Could not read Live's dialog: " + str(e))
+            return None
+
+    def _close_edition_dialog_later(self, tries=10):
+        """The notice can open a tick after the refusal; look for it then."""
+        if self._edition_limit_dialog() is None and tries > 1:
+            self.schedule_message(1, lambda: self._close_edition_dialog_later(tries - 1))
+
+    def _track_refused(self, e):
+        """Re-raise Live's refusal with the edition notice's text when there is one."""
+        if "couldn't create track" not in str(e).lower():
+            return e
+        notice = self._edition_limit_dialog()
+        if notice is None:
+            self._close_edition_dialog_later()
+            return Exception("Couldn't create track. Live refused it, most likely the "
+                             "edition's limit (Live Intro: 16 tracks, 2 return tracks).")
+        return Exception("Couldn't create track. Live says: " + notice)
+
     def _create_midi_track(self, index):
         """Create a new MIDI track at the specified index"""
         try:
             # Create the track
-            self._song.create_midi_track(index)
+            try:
+                self._song.create_midi_track(index)
+            except Exception as e:
+                raise self._track_refused(e)
             
             # Get the new track
             new_track_index = len(self._song.tracks) - 1 if index == -1 else index
@@ -990,7 +1028,10 @@ class AbletonMCP(ControlSurface):
     def _create_return_track(self):
         """Create a return track at the end. Returns its index."""
         try:
-            self._song.create_return_track()
+            try:
+                self._song.create_return_track()
+            except Exception as e:
+                raise self._track_refused(e)
             n = len(self._song.return_tracks)
             return {
                 "created": True,
@@ -1006,7 +1047,10 @@ class AbletonMCP(ControlSurface):
         """Create a new audio track at the specified index"""
         try:
             # Create the track
-            self._song.create_audio_track(index)
+            try:
+                self._song.create_audio_track(index)
+            except Exception as e:
+                raise self._track_refused(e)
 
             # Get the new track
             new_track_index = len(self._song.tracks) - 1 if index == -1 else index

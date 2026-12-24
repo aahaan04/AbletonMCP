@@ -1,0 +1,136 @@
+# UK garage (2-step): general genre conventions only (no specific songs).
+# Built from docs/research/ukg.md. Schema: genres/README.md.
+# Check with validate_genre_profile("ukg").
+# Step numbers in comments use a 16-step bar: step 1 = beat 1, 5 = beat 2, 9 = beat 3, 13 = beat 4.
+schema_version: 1
+id: ukg
+name: UK garage (2-step)
+summary: Swung 2-step garage around 130-136 BPM; broken kick on step 1 and the "and" of beat 3, clap on 2 and 4, off-beat open hats, short minor 7th/9th stabs and a deep sub or organ bass that shares the swing.
+aliases: [uk garage, garage, 2-step, 2 step, two-step, two step, 2step, ukg 2-step]
+basis: general genre conventions synthesized in docs/research/ukg.md
+time_signature: 4/4
+
+tempo: {min: 128, max: 138, default: 132}
+
+swing:
+  feel: 16th swing (about 54 to 60 percent on an MPC-style scale) on hats, shakers, percussion, skippy rims and bass; the beat-1 kick and the backbeat clap stay straight. Swing is the defining element of the genre.
+  grooves: ["Swing MPC 3000 16ths 57", "Swing 16ths 57", "2 Step Shuffled 16ths", "Swing 16ths 59", "Swing MPC 3000 16ths 54"]
+  global_amount: {min: 0.6, max: 1.1, default: 0.85}
+  swung_parts: [closed_hat, open_hat, shaker, percussion, rim, bass]
+  straight_parts: [kick, clap]
+
+drums:
+  steps_per_bar: 16
+  velocity: {accent: 120, normal: 100, ghost: 45}
+  guidance:
+    - "The 2-step kick: step 1 and step 11 (beat 1 and the 'and' of beat 3). Main kicks 110-127; extra skip or pickup kicks quieter (70-95)."
+    - Clap or snare on beats 2 and 4 (steps 5 and 13), 100-115, often layered with a rim on the same hits.
+    - Skippy rims on 16th off-beats (e.g. steps 8, 10, 14, 16) at 60-90; ghost snares at 35-60; vary their pitch by a semitone or two.
+    - Open hats short (trim the decay) on the off-beat 8ths; closed hats on the in-between 16ths alternating 60-85 with ghost hits 30-50.
+    - Never leave a repeated part at one velocity; add light timing and velocity humanization on hats and percussion.
+    - Every 4 or 8 bars drop a part for a beat or two, or add a short fill; mark 8-bar section starts with a short crash.
+  patterns:
+    intro:
+      - {name: hats only, closed_hat: ".o.x.o.x.o.x.o.x", open_hat: "..x...x...x...x.", shaker: "oooooooooooooooo"}
+      - {name: kick and hats, kick: "x.........x.....", clap: "....x.......x...", closed_hat: ".o.x.o.x.o.x.o.x"}
+    groove:
+      - {name: classic 2-step, kick: "x.........x.....", clap: "....x.......x...", rim: ".......x.....x..", open_hat: "..x...x...x...x.", closed_hat: ".o.x.o.x.o.x.o.x"}
+      - name: two-bar with soft pickup
+        kick: "x.........x.....x.........x...o."
+        clap: "....x.......x.......x.......x..."
+        open_hat: "..x...x...x...x...x...x...x...x."
+        closed_hat: ".o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x"
+      - {name: ghost snares, kick: "x.........x.....", clap: "....x.......x...", snare: ".......o.o......", open_hat: "..x...x...x...x.", shaker: "oooooooooooooooo"}
+    build:
+      - name: kick drop-out with clap roll
+        kick: "x.........x.....x..............."
+        clap: "....x.......x.......x...x.x.xxxx"
+        closed_hat: ".o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x"
+      - name: no kick snare roll
+        snare: "x...x...x...x...x.x.x.x.xxxxxxxx"
+        closed_hat: ".o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x"
+    drop:
+      - {name: full 2-step, kick: "x.o.......x.....", clap: "....x.......x...", rim: ".......x.x.....x", open_hat: "..x...x...x...x.", closed_hat: ".o.x.o.x.o.x.o.x", shaker: "oooooooooooooooo", percussion: ".x.......x...x.."}
+      - {name: skip kick on 15, kick: "x.........x...o.", clap: "....x.......x...", rim: ".......x.....x.x", open_hat: "..x...x...x...x.", closed_hat: ".o.x.o.x.o.x.o.x", percussion: ".x.......x...x.."}
+      - name: four-bar with accented pickup
+        kick: "x.........x.....x.........x.....x.........x.....x.........x...X."
+        clap: "....x.......x.......x.......x.......x.......x.......x.......x..."
+        open_hat: "..x...x...x...x...x...x...x...x...x...x...x...x...x...x...x...x."
+        closed_hat: ".o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.x"
+        rim: ".......x.....x.........x.x.....x.......x.....x.........x.x...xxx"
+    break:
+      - {name: shaker and rim, shaker: "oooooooooooooooo", rim: "............x..."}
+      - {name: filtered hats, closed_hat: ".o.x.o.x.o.x.o.x", percussion: ".........x...x.."}
+    outro:
+      - {name: drums only, kick: "x.........x.....", clap: "....x.......x...", open_hat: "..x...x...x...x.", closed_hat: ".o.x.o.x.o.x.o.x"}
+      - {name: kick and hats, kick: "x.........x.....", closed_hat: ".o.x.o.x.o.x.o.x"}
+
+harmony:
+  modes: [minor, dorian]
+  keys: [A minor, D minor, F minor, G minor, C minor, D dorian]
+  chord_vocabulary: [min, m7, m9, m11, maj7, maj9, 7, 9, sus4, 7sus4, m7b5]
+  voicing: Close mid-register clusters (about MIDI 55-76) with the root left to the bass; add the 9th on top or inside, put the 11th next to the 3rd or 5th, rootless 3-5-7-9 voicings work well; use inversions for smooth voice leading. Play short syncopated stabs (a 16th or 8th) on off-beats that avoid the kick (e.g. steps 3, 7, 8, 14, 16), with one longer hit every bar or two; stabs share the swing groove.
+  register: {low: 55, high: 76}
+  progressions:
+    - {degrees: [i9, iv9], bars_per_chord: 2, mode: minor, notes: Two-chord vamp; the most common garage loop.}
+    - {degrees: [i7, VImaj7, iv9, v7], bars_per_chord: 1, mode: minor}
+    - {degrees: [i9, VII7, VImaj7, v7], bars_per_chord: 1, mode: minor}
+    - {degrees: [iim7b5, v7, i9], bars_per_chord: [1, 1, 2], mode: minor}
+    - {degrees: [i9, IV9], bars_per_chord: 2, mode: dorian, notes: Dorian colour with a bright IV.}
+    - {degrees: [i9], bars_per_chord: 4, mode: minor, sections: [break], notes: Static chord over a held root for tension.}
+
+bass:
+  register: {low: 28, high: 55}
+  styles:
+    - {name: bouncy 2-step, rhythm: "..x..xx.x..x.x.x", pitches: "Root on 3, minor third on 6, root on 7, 9, 12 and 14, octave or fifth on 16; leave step 1 to the kick", sections: [groove, drop]}
+    - {name: rolling offbeat, rhythm: "..x...x...x...x.", pitches: Short roots on the off-beats with an octave jump on the last hit, sections: [drop]}
+    - {name: sparse sub, rhythm: "x.............x.", pitches: "Long root held to about beat 3, then a pickup into the next chord", sections: [groove]}
+
+arrangement:
+  sections:
+    - {name: Intro, type: intro, bars: 16, elements: [kick, clap, closed_hat, open_hat, shaker], notes: "DJ-friendly, drum-led, no bass; extend to 32 bars for a club mix."}
+    - {name: Groove, type: groove, bars: 16, elements: [kick, clap, rim, closed_hat, open_hat, bass, chords], enters: [bass, chords, rim]}
+    - {name: Build, type: build, bars: 8, elements: [clap, snare, closed_hat, chords, fx], enters: [fx], leaves: [bass], notes: Fills and a riser; cut the beat for the final bar.}
+    - {name: Drop, type: drop, bars: 16, elements: [kick, clap, rim, closed_hat, open_hat, shaker, percussion, bass, chords, vocal], enters: [bass, shaker, percussion, vocal]}
+    - {name: Breakdown, type: break, bars: 16, elements: [chords, vocal, shaker, fx], leaves: [kick, clap, bass], notes: Kickless; return with a fill or a one-beat gap.}
+    - {name: Drop 2, type: drop, bars: 32, elements: [kick, clap, rim, closed_hat, open_hat, shaker, percussion, bass, chords, vocal], enters: [kick, bass], notes: "Vary the first drop (new chops, changed bass rhythm or rims)."}
+    - {name: Outro, type: outro, bars: 16, elements: [kick, clap, closed_hat, open_hat], leaves: [bass, chords, vocal], notes: "Bassless and drum-led for DJs; extend to 32 bars for a club mix."}
+
+mix:
+  loudest_section: drop
+  relative_levels_db: {kick: 0, bass: -3, clap: -4, rim: -6, snare: -6, vocal: -5, open_hat: -10, chords: -10, closed_hat: -14, percussion: -15, shaker: -16, fx: -16}
+  master_peak_max: 0.9
+  notes:
+    - Kick and sub bass are the loudest pair; keep the sub mono and the kick tight and mid-focused (low-cut it near 100 Hz if the sub carries the low end).
+    - Ghost notes clearly quieter than main hits; hats, shakers and top loops sit low.
+    - High-pass chords and pads; the drop is the loudest section, the breakdown the quietest.
+
+palette:
+  drum_kit: {category: drums, search: ["909 Core Kit", "808 Core Kit", "707 Core Kit"], fallback: A Drum Rack with Drum Sampler pads; shorten the open hat decay}
+  bass: {category: sounds, search: ["organ bass", "sub bass", "reese", "bass"], fallback: "Drift: sine or triangle oscillator, mono, short decay, no filter sustain (sub); or two detuned saws through a low-pass (reese)"}
+  chords: {category: sounds, search: ["electric piano", "organ", "keys", "stab", "piano"], fallback: "Drift: two slightly detuned saws or a square, low-pass, short release, played as off-beat stabs"}
+  vocal: {category: sounds, search: ["vocal", "vox", "choir"], fallback: "Drift: short vowel-like pluck (square through a band-pass) as syncopated chops"}
+  fx: {category: sounds, search: ["riser", "sweep", "noise", "crash"], fallback: "Drift noise oscillator into Auto Filter with a rising cutoff"}
+
+rules:
+  - {id: no_four_on_floor, check: kick_four_on_floor, sections: [groove, drop], expect: false, severity: fail, message: "UKG grooves and drops use the broken 2-step kick (steps 1 and 11), not four-on-the-floor."}
+  - {id: two_step_kick, check: kick_matches_template, sections: [groove, drop], severity: warn, message: The kick should follow a 2-step template from the profile.}
+  - {id: backbeat, check: backbeat, sections: [groove, drop], expect: true, severity: warn, message: Clap or snare on beats 2 and 4.}
+  - {id: offbeat_hat, check: offbeat_open_hat, sections: [drop], expect: true, severity: warn, message: Short open hats on the off-beat 8ths drive the drop.}
+  - {id: break_without_kick, check: kick_four_on_floor, sections: [break], expect: false, severity: warn, message: The breakdown is kickless.}
+
+do:
+  - Swing the 16ths (about 54 to 60 percent) on hats, ghost notes, rims, percussion and bass; keep the beat-1 kick and the backbeat clap straight.
+  - Keep the 2-step kick (steps 1 and 11) as the backbone and vary it with soft skip kicks.
+  - Use velocity variation and ghost notes on every repeated part.
+  - Keep sounds short; trimmed open hats, staccato stabs and bass, clipped chops.
+  - Minor keys with 7th, 9th and 11th chords as off-beat stabs; change chords every 1 or 2 bars.
+  - Lock the bass to the kick and give it the same groove as the hats.
+  - Change something every 4 to 8 bars; give DJs 16 or more bars of drum-led intro and outro.
+avoid:
+  - A straight four-on-the-floor kick in the main groove or drop (keep 4x4 for a speed garage brief).
+  - Rigid, fully quantized, equal-velocity patterns.
+  - Swinging the beat-1 kick or the backbeat clap.
+  - Booming, sub-heavy kicks that fight the sub bass.
+  - Long sustained pads as the main harmony (pads only in breakdowns).
+  - Overfilling the gaps; space is part of the groove.

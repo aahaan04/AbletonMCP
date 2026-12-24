@@ -21,12 +21,16 @@ uv run python scripts\ableton_cli.py get_track_info track_index=0  # any command
 # Run every selftest both ways (PowerShell):
 foreach ($t in 'notes','connection','mixer','drums','deletes','returns','automation','meters',
               'arrangement','noteedit','grooves','notewrite','devparams','levels','search','groovefix',
-              'savefolder') {
+              'savefolder','capabilities','profilecheck') {
   foreach ($v in '', '--via-server') { uv run python scripts\ableton_cli.py "selftest-$t" $v } }
 
 # 3. Unit tests (no Live needed).
 uv run --with pytest pytest -q
 ```
+
+Genre profile changed or added (`genres/*.yaml`)? No restart: profiles are read on
+every call. Run the unit tests (each profile in `genres/` must validate) and
+`selftest-profilecheck --profile <id>`.
 
 MCP server changed? Quit Claude Desktop fully (tray icon > Quit) and reopen it;
 it starts a fresh `uv run ableton-mcp` from this checkout. See
@@ -63,9 +67,13 @@ extra returns.
 | `selftest-savefolder` | `save_set` folder rule without sending keys: a missing folder outside Music/Documents is refused, nothing created, Live's title unchanged; a missing one under Documents is allowed (planned, not created) |
 | `selftest-search` | find "808 Core Kit" in drums, limit respected, a result loads; capped listing (via server) |
 | `selftest-groovefix` | `groove_amount` in session info; new clips' inherited groove reported; `clear_clip_groove` on two clips → one neutral groove, reused. Leaves "AbletonMCP No Groove" in the pool |
+| `selftest-capabilities` | prints `get_capabilities_snapshot` (raw: the snapshot module over the socket; via server: the tool) and checks it changed nothing and its counts match the Set; then probes the track limit by adding "ableton_cli probe" MIDI tracks until Live refuses (or 17 tracks exist), checks the refusal (via server: the tool's edition hint), that Live's notice was closed, and records the probe in `~\.ableton-mcp\edition_limits.json` as verified. Probe tracks are deleted. Never creates return tracks |
+| `selftest-profilecheck` | builds a deliberately wrong Set from a genre profile on two temp tracks (kick against the profile's kick rule, straight hats, tempo above the range) placed at a locator after any existing one; checks `check_against_profile` flags tempo, swing and the kick rule; fixes them as Claude would (tempo, kick notes, `clear_clip_groove`, profile groove, global amount) and checks they pass. Restores tempo, groove amount and locators. `--profile <id or .yaml>` picks the profile (default: `tests/fixtures/genres/twostep_fixture.yaml`). Needs a Set without clips. Leaves the loaded groove in the pool |
 | `selftest-save` | **Not in the loop above; run deliberately.** Sends Ctrl+S / Ctrl+Shift+S to Live. Needs a new Untitled Set. Saves into `ABLETON_CLI_SAVE_FOLDER`, or by default into a new timestamped folder under `Documents\AbletonMCP selftest` (checking save_set creates it): Save As, change, Ctrl+S, existing name refused. Leaves the saved Set behind, and the open Set becomes that file |
 
 Set `PYTHONIOENCODING=utf-8` if the console mangles the multi-byte output.
+While Claude Desktop is running the server, `uv run` can't resync `.venv` (the app
+holds `ableton-mcp.exe` open); use `uv run --no-sync` for selftests and unit tests.
 `selftest-meters` plays audio for a few seconds; `selftest-arrangement` plays the
 Arrangement for ~3 s with only a temp track soloed.
 

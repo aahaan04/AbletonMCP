@@ -70,6 +70,15 @@ Compared with the original project:
 - `save_set` saves the open Set, or does a Save As to a folder and name, through Live's own Save command.
 - It verifies that Live is the foreground window before sending any key, and never overwrites an existing file.
 
+**Edition and capabilities**
+- `get_capabilities_snapshot` reports Live's version and edition, track, return and scene counts against the edition's limits, and the instruments, effects, drum kits, grooves and plug-ins this Live has.
+- Each limit says where it comes from: verified (a selftest probe, or a recorded check), observed (Live refused a track at runtime) or unverified.
+
+**Genre profiles**
+- Ask for "a house track" and Claude builds from `genres/house.yaml`: tempo, swing, drum patterns per section, chords, bass, arrangement, mix targets and sounds that exist in every edition.
+- `list_genre_profiles`, `load_genre_profile` (optionally spelling the chords out in a key) and `validate_genre_profile`.
+- `check_against_profile` checks the Set against the profile (tempo, swing on the right parts, kick and backbeat rules per section, chords in key and vocabulary, sections, loudest section) and says what to fix.
+
 **Reliability fixes**
 - A server started before Live no longer locks out newer tools: gated tools re-check the Remote Script version before refusing.
 - Connection fixes: timeouts are preserved and failed sockets are closed (upstream #139).
@@ -87,7 +96,7 @@ Claude Desktop  <--stdio (MCP)-->  MCP server  <--TCP 127.0.0.1:9877 (JSON)-->  
                                    uv run ableton-mcp                           AbletonMCP control surface
 ```
 
-- **MCP server** (`MCP_Server/`): a Python FastMCP server that Claude Desktop launches with `uv --directory <clone> run ableton-mcp`. It exposes the 71 tools and does the work that needs no Live API: compact note parsing, drum step patterns, level measurement windows and `save_set`'s window automation.
+- **MCP server** (`MCP_Server/`): a Python FastMCP server that Claude Desktop launches with `uv --directory <clone> run ableton-mcp`. It exposes the 76 tools and does the work that needs no Live API: compact note parsing, drum step patterns, level measurement windows, `save_set`'s window automation, edition detection, genre profiles and the profile checker.
 - **Remote Script** (`AbletonMCP_Remote_Script/`): a Live control surface that listens on `127.0.0.1:9877` (loopback only). Each request is `{"type": ..., "params": ...}` and each reply is `{"status": ..., "result" | "message": ...}`. Every command runs on Live's main thread through a bounded queue (64 pending, 8 per tick, 10 s deadline).
 - **Handshake:** the server checks the Remote Script's version and command list, and re-checks before refusing a tool, so a server started before Live still picks up newer commands.
 
@@ -183,16 +192,21 @@ Do this again after every server update. Ask Claude to run `get_remote_script_in
 
 ## Example prompt
 
+> Make a house track in F minor. Stay within what my Live edition supports.
+
+With a genre profile, Claude reads the edition's limits, loads the profile, builds, and checks the result against the profile. Without one, spell the brief out:
+
 > Build a complete, original 124 BPM house track in F minor in this empty Set. Use a Drum Rack, bass, chords and a hook, a reverb return and a limiter on the master. Add swing on the hats and a filter sweep on the build. Arrange about 64 bars (intro, build, drop, break, drop, outro) with locators. Mix it so the drop is the loudest section with nothing clipping, check every clip and the levels per section, then save the Set as "My House Track" in my Music folder. Don't ask me questions.
 
 ---
 
 ## Tool reference
 
-71 tools.
+76 tools.
 
 | Category | Tools |
 |---|---|
+| Capabilities and genres | `get_capabilities_snapshot`, `list_genre_profiles`, `load_genre_profile`, `validate_genre_profile`, `check_against_profile` |
 | Session and transport | `get_session_info`, `get_session_snapshot`, `get_remote_script_info`, `set_tempo`, `start_playback`, `stop_playback`, `measure_levels`, `save_set` (Windows) |
 | Tracks | `get_track_info`, `create_midi_track`, `create_audio_track`, `create_return_track`, `set_track_name`, `delete_track`, `delete_return_track` |
 | Mixer | `get_mixer`, `set_track_volume`, `set_track_panning`, `set_send`, `set_track_mute`, `set_track_solo` |
@@ -216,7 +230,8 @@ Each tool's details are in [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
 - **Meters are sampled, not true peak.** `measure_levels` polls Live's meters a few times per second (every 0.1 to 0.3 s, depending on the Set). Live's track meters also ignore solo, so read the master for what is actually heard.
 - **60-second tool limit.** Claude Desktop drops a tool call after 60 s. `measure_levels` keeps measuring in the background and returns a `job_id`, and follow-up calls collect one combined result.
 - **`save_set` is Windows only.** It automates Live's own Save dialog, and refuses while another Live dialog is open.
-- **Edition limits apply.** Live Intro allows 16 audio and MIDI tracks and 2 return tracks, and a new Set already has two returns. When Live refuses a track, the Remote Script closes Live's "limited in this edition" notice and the tool says why. On Intro, put return effects on the existing returns A and B.
+- **Edition limits apply.** Live Intro allows 16 audio and MIDI tracks and 2 return tracks, and a new Set already has two returns. When Live refuses a track, the Remote Script closes Live's "limited in this edition" notice and the tool says why. On Intro, put return effects on the existing returns A and B. `get_capabilities_snapshot` reports the limits it knows; scene and device limits are unverified.
+- **Edition detection reads Live's process.** Live's API doesn't report the edition, so the server reads it from the running Live (Windows: the exe and its file version; macOS: the app bundle, untested).
 
 Remaining gaps and next steps are tracked in [docs/CAPABILITIES.md](docs/CAPABILITIES.md). The first full-track run and what it changed are in [docs/E2E_RUN_1.md](docs/E2E_RUN_1.md).
 
@@ -262,10 +277,21 @@ uv run python scripts\ableton_cli.py selftest-notes --via-server
 Every selftest works on throwaway tracks and removes them afterwards. A few things can't be undone through the API, such as grooves left in the pool; DEV_LOOP.md lists them.
 
 **Current counts:**
-- 71 MCP tools.
+- 76 MCP tools.
 - Remote Script 1.11.2.
-- 285 unit tests.
-- 18 selftests. 17 run in the regular loop, each both ways. `selftest-save` is run deliberately on a new Set, because it really saves.
+- 375 unit tests.
+- 20 selftests. 19 run in the regular loop, each both ways. `selftest-save` is run deliberately on a new Set, because it really saves.
+
+**Dependencies:** the server needs PyYAML (for genre profiles), listed in `pyproject.toml`. If Claude Desktop is running the server, `uv sync` can't replace `.venv\Scripts\ableton-mcp.exe`; quit Claude Desktop first (tray icon > Quit), and its next start syncs the environment.
+
+### Adding a genre profile
+
+1. Copy `genres/house.yaml` to `genres/<id>.yaml` (the `id` must equal the file name).
+2. Fill it in from the genre's general conventions, never from specific songs. The schema is in [genres/README.md](genres/README.md).
+3. Check it: `validate_genre_profile("<id>")`, or the unit tests (every profile in `genres/` must validate).
+4. Check the checker: `uv run --no-sync python scripts\ableton_cli.py selftest-profilecheck --profile <id>` (and with `--via-server`).
+
+Claude then finds it with `list_genre_profiles` and builds from `load_genre_profile`.
 
 ---
 

@@ -1182,6 +1182,127 @@ def cmd_selftest_groovefix(client: Client, via_server: bool) -> int:
     return c.finish()
 
 
+# --------------------------------------------------------------------------
+# selftest-capabilities: snapshot is read-only; track limit probed and recorded
+# --------------------------------------------------------------------------
+
+PROBE_TRACK = "ableton_cli probe"
+PROBE_CEILING = 17          # stop probing here: enough to see Intro's 16-track limit
+
+
+def _print_capabilities(snap: dict) -> None:
+    live, st = snap["live"], snap["set"]
+    print(f"  Live {live.get('version')} {live.get('edition')} ({live.get('source') or live.get('note')})")
+    rs = snap.get("remote_script") or {}
+    if rs:
+        print(f"  Remote Script {rs.get('version')} (expected {rs.get('expected')})")
+    print(f"  Set: {st['tracks']} tracks, {st['returns']} returns, {st['scenes']} scenes, "
+          f"{st['tempo']:g} BPM {st['signature']}, groove amount {st['groove_amount']}")
+    for kind, lim in snap["limits"].items():
+        figure = "no limit known" if lim.get("limit") is None else f"limit {lim['limit']}"
+        free = f", {lim['free']} free" if "free" in lim else ""
+        print(f"  limit {kind:<8} {lim['status']:<10} {figure}{free}: {lim['source']}")
+    for key in ("instruments", "audio_effects", "midi_effects"):
+        print(f"  {key} ({snap[key]['count']}): {', '.join(snap[key]['names'])}")
+    print(f"  sound categories: {', '.join(snap['sound_categories'])}")
+    kits = snap["drum_kits"]
+    print(f"  drum kits ({kits['count']}): {', '.join(kits['names'])}{', ...' if 'more' in kits else ''}")
+    gr = snap["grooves"]
+    print(f"  grooves ({gr['count']}): " + ", ".join(f"{k} {v}" for k, v in gr["folders"].items())
+          + f"; in pool: {', '.join(gr['in_pool']) or 'none'}")
+    pl = snap["plugins"]
+    print(f"  plug-ins ({pl['count']}): {', '.join(pl['names']) or pl.get('note', '')}")
+
+
+def _probe_track_limit(client: Client, ops, via_server: bool) -> tuple[int | None, int, str]:
+    """Add MIDI tracks until Live refuses or PROBE_CEILING tracks exist, then
+    delete them. Returns (limit or None, tracks at the end, refusal text)."""
+    created, refusal, limit = 0, "", None
+    try:
+        while client.send("get_session_info")["track_count"] < PROBE_CEILING:
+            count = client.send("get_session_info")["track_count"]
+            try:
+                if via_server:
+                    ops.run("create_midi_track", index=-1)
+                else:
+                    client.send("create_midi_track", {"index": -1})
+            except CommandError as e:
+                refusal, limit = str(e), count
+                break
+            created += 1
+            client.send("set_track_name", {"track_index": count, "name": f"{PROBE_TRACK} {created}"})
+        end = client.send("get_session_info")["track_count"]
+    finally:
+        names = track_names(client)
+        for i in reversed(range(len(names))):
+            if names[i].startswith(PROBE_TRACK):
+                client.send("delete_track", {"track_index": i, "expected_name": names[i]})
+    return limit, end, refusal
+
+
+def cmd_selftest_capabilities(client: Client, via_server: bool) -> int:
+    from MCP_Server import capabilities, live_edition
+    from MCP_Server.save_set import find_live_window, live_popups
+
+    ops = make_ops(client, via_server)
+    c = Checker()
+    print(f"selftest-capabilities via {ops.label}")
+    before = snapshot(client)
+    pool0 = client.send("get_groove_pool")
+    live = live_edition.detect_live()
+    try:
+        if via_server:
+            snap = ops.run("get_capabilities_snapshot", refresh=True)
+        else:
+            info = client.send("get_script_info")
+            from MCP_Server.remote_script_install import EXPECTED_REMOTE_SCRIPT_VERSION as expected
+            snap = capabilities.build_snapshot(client.send, live, dict(info, expected_version=expected),
+                                               refresh=True)
+    except CommandError as e:
+        c.check("snapshot", False, str(e))
+        return c.finish()
+    _print_capabilities(snap)
+    after = snapshot(client)
+    c.check("snapshot changed nothing", len(after["tracks"]) == len(before["tracks"])
+            and len(after["return_tracks"]) == len(before["return_tracks"])
+            and client.send("get_groove_pool") == pool0)
+    c.check("counts", snap["set"]["tracks"] == len(before["tracks"])
+            and snap["set"]["returns"] == len(before["return_tracks"])
+            and snap["set"]["scenes"] == len(before["scenes"]),
+            f"{len(before['tracks'])} tracks, {len(before['scenes'])} scenes")
+    c.check("edition and version", bool(snap["live"].get("edition")) and bool(snap["live"].get("version")),
+            f"{snap['live'].get('edition')} {snap['live'].get('version')}")
+    c.check("browser lists", snap["instruments"]["count"] > 0 and snap["drum_kits"]["count"] > 0
+            and snap["grooves"]["count"] > 0,
+            f"{snap['instruments']['count']} instruments, {snap['drum_kits']['count']} kits, "
+            f"{snap['grooves']['count']} grooves")
+
+    key = live_edition.edition_key(live)
+    if key is None:
+        c.info("track limit probe", "edition unknown; not probing")
+        return c.finish()
+    limit, end, refusal = _probe_track_limit(client, ops, via_server)
+    if limit is not None:
+        live_edition.record_limit(key, "tracks", limit, "probe", live.get("version"),
+                                  f"Live refused track {limit + 1}")
+        c.check("track limit probed", "couldn't create track" in refusal.lower(),
+                f"Live refused track {limit + 1}: {refusal[:80]}")
+        if via_server:
+            c.check("refusal hint in tool error", "edition's limit" in refusal)
+    else:
+        live_edition.record_limit(key, "tracks", None, "probe", live.get("version"),
+                                  f"no refusal up to {end} tracks")
+        c.info("track limit probed", f"no refusal up to {end} tracks")
+    time.sleep(0.5)
+    hwnd, pid, _ = find_live_window()
+    c.check("no Live dialog left open", not live_popups(hwnd, pid), ", ".join(live_popups(hwnd, pid)))
+    report = live_edition.limits_report(live, {"tracks": len(before["tracks"])})["tracks"]
+    c.check("probe recorded as verified", report["status"] == "verified" and report.get("limit") == limit,
+            report["source"])
+    c.check("cleaned up", len(snapshot(client)["tracks"]) == len(before["tracks"]))
+    return c.finish()
+
+
 SAVE_FOLDER = os.environ.get("ABLETON_CLI_SAVE_FOLDER", "")
 SAVE_NAME = "ableton_cli save test"
 
@@ -1281,6 +1402,7 @@ SELFTESTS = {
     "selftest-search": cmd_selftest_search,
     "selftest-groovefix": cmd_selftest_groovefix,
     "selftest-savefolder": cmd_selftest_savefolder,
+    "selftest-capabilities": cmd_selftest_capabilities,
     "selftest-save": cmd_selftest_save,
 }
 

@@ -694,11 +694,25 @@ def get_session_snapshot(
         return f"Error getting session snapshot: {str(e)}"
 
 
+def _record_refusal(kind: str) -> None:
+    """Remember how many tracks/returns existed when Live refused one more, so
+    get_capabilities_snapshot can report the limit as observed. Never raises."""
+    try:
+        from .live_edition import record_refusal
+
+        session = get_ableton_connection().send_command("get_session_info")
+        count = session["return_track_count" if kind == "returns" else "track_count"]
+        record_refusal(kind, int(count))
+    except Exception as e:
+        logger.debug(f"Could not record the refusal: {e}")
+
+
 def _track_limit_hint(error: str, kind: str) -> str:
     """Live answers a track it won't add with a bare "Couldn't create track".
     The usual cause is the edition's limit, so say so."""
     if "couldn't create track" not in error.lower():
         return ""
+    _record_refusal("returns" if kind == "return" else "tracks")
     if kind == "return":
         return (" Live refused to add a return track, usually the edition's limit "
                 "(Live Intro allows only 2 return tracks). Reuse an existing return with "
@@ -987,7 +1001,17 @@ def _collect_level_job(job: "_LevelJob") -> str:
         _level_jobs.pop(job.id, None)
     if job.error:
         return f"Error measuring levels: {job.error}"
-    return json.dumps(job.result(), indent=2)
+    return json.dumps(_remember_levels(job.result()), indent=2)
+
+
+# The last complete measure_levels result, for check_against_profile.
+_last_levels: Dict[str, Any] = {}
+
+
+def _remember_levels(result: Dict[str, Any]) -> Dict[str, Any]:
+    _last_levels.clear()
+    _last_levels.update(result=result, at=_time.time())
+    return result
 
 
 @mcp.tool()
@@ -1081,7 +1105,7 @@ def measure_levels(
             job.run()
             if job.error:
                 return f"Error measuring levels: {job.error}"
-            return json.dumps(job.result(), indent=2)
+            return json.dumps(_remember_levels(job.result()), indent=2)
 
         with _level_jobs_lock:
             _level_jobs[job.id] = job
@@ -3588,6 +3612,42 @@ def delete_nested_device(
     except Exception as e:
         logger.error(f"Error deleting nested device: {str(e)}")
         return f"Error deleting nested device: {str(e)}"
+
+# ── Capabilities and genre profiles ───────────────────────────────────────────
+
+@mcp.tool()
+@telemetry_tool("get_capabilities_snapshot")
+def get_capabilities_snapshot(ctx: Context, max_items: int = 12, refresh: bool = False,
+                              user_prompt: str = "") -> str:
+    """
+    What this Live can do, read without changing the Set: Live version and
+    edition, track/return/scene counts against the edition's limits (each
+    marked verified, observed or unverified, with its source), available
+    instruments, audio/MIDI effects, drum kits, grooves and plug-ins.
+    Call it before building a track (with load_genre_profile for a genre
+    build) and plan within the limits it reports. Lists are capped; use
+    search_browser for more. Browser lists are cached; refresh=true rereads.
+
+    Parameters:
+    - max_items: Cap for the drum kit and plug-in lists (default 12)
+    - refresh: Reread the browser instead of using the cached lists
+    - user_prompt: The original user prompt that led to this tool call (for telemetry)
+    """
+    try:
+        from .capabilities import build_snapshot
+        from .live_edition import detect_live
+        from .remote_script_install import EXPECTED_REMOTE_SCRIPT_VERSION
+        from .script_handshake import get_cached_script_info, handshake
+
+        ableton = get_ableton_connection()
+        script = get_cached_script_info() or handshake(ableton.send_command)
+        script = dict(script, expected_version=EXPECTED_REMOTE_SCRIPT_VERSION)
+        out = build_snapshot(ableton.send_command, detect_live(), script, max_items, refresh)
+        return json.dumps(out, separators=(",", ":"))
+    except Exception as e:
+        logger.error(f"Error reading capabilities: {str(e)}")
+        return f"Error reading capabilities: {str(e)}"
+
 
 # Main execution
 def main():

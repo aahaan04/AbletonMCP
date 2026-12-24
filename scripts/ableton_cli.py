@@ -394,6 +394,28 @@ def _refused(ops, command, **params):
         return "Refusing to delete" in str(e)
 
 
+def _new_return(client: Client):
+    """create_return_track's result, or None when Live won't add one (Live Intro
+    allows only 2 return tracks, and a new Set already has A and B)."""
+    try:
+        return client.send("create_return_track")
+    except CommandError as e:
+        if "couldn't create track" in str(e).lower():
+            return None
+        raise
+
+
+def _check_return_limit_hint(c: Checker, ops, via_server: bool):
+    """At the return limit, the server tool explains the refusal."""
+    if not via_server:
+        return
+    try:
+        ops.run("create_return_track")
+        c.check("return limit explained", False, "a return was created")
+    except CommandError as e:
+        c.check("return limit explained", "Intro allows only 2 return tracks" in str(e))
+
+
 def cmd_selftest_deletes(client: Client, via_server: bool) -> int:
     ops = make_ops(client, via_server)
     track = client.send("create_midi_track", {"index": -1})["index"]
@@ -431,13 +453,18 @@ def cmd_selftest_deletes(client: Client, via_server: bool) -> int:
         c.check("device", devices == [], f"{len(devices)} devices left")
 
         returns = client.send("get_session_info")["return_track_count"]
-        created = client.send("create_return_track")
-        name, index = created["name"], created["return_track_index"]
-        c.check("return wrong name refused",
-                _refused(ops, "delete_return_track", return_index=index, expected_name="__nope__"))
-        ops.run("delete_return_track", return_index=index, expected_name=name)
-        left = client.send("get_session_info")["return_track_count"]
-        c.check("return track", left == returns, f"created {name!r}, {returns + 1} -> {left} returns")
+        created = _new_return(client)
+        if created is None:
+            # Never delete one of the user's returns to test this.
+            c.info("return track", f"skipped: Live won't add a return to this Set ({returns} returns)")
+            _check_return_limit_hint(c, ops, via_server)
+        else:
+            name, index = created["name"], created["return_track_index"]
+            c.check("return wrong name refused",
+                    _refused(ops, "delete_return_track", return_index=index, expected_name="__nope__"))
+            ops.run("delete_return_track", return_index=index, expected_name=name)
+            left = client.send("get_session_info")["return_track_count"]
+            c.check("return track", left == returns, f"created {name!r}, {returns + 1} -> {left} returns")
     except CommandError as e:
         c.check("delete commands", False, str(e))
     finally:
@@ -461,27 +488,48 @@ def cmd_selftest_returns(client: Client, via_server: bool) -> int:
     reverb = browser_uri(client, "audio_effects", "Reverb")
     limiter = browser_uri(client, "audio_effects", "Limiter")
     index = name = None
+    borrowed = None  # (return index, its device count) when an existing return is used
     limiter_loaded = False
     with temp_track(client) as track:
         print(f"selftest-returns via {ops.label}: temp track {track}, {returns} returns, "
               f"{master_devices} master devices")
         try:
-            ops.run("create_return_track")
-            index = returns
-            name = client.send("get_mixer", {"track_index": index, "track_type": "return"})["name"]
-            c.check("create_return_track", client.send("get_session_info")["return_track_count"] == returns + 1,
-                    f"{name!r} at index {index}")
+            try:
+                ops.run("create_return_track")
+                created = True
+            except CommandError as e:
+                if "couldn't create track" not in str(e).lower():
+                    raise
+                created = False
+                if via_server:
+                    c.check("return limit explained", "Intro allows only 2 return tracks" in str(e))
+            if created:
+                index = returns
+                name = client.send("get_mixer", {"track_index": index, "track_type": "return"})["name"]
+                c.check("create_return_track", client.send("get_session_info")["return_track_count"] == returns + 1,
+                        f"{name!r} at index {index}")
+            elif returns:
+                index = returns - 1
+                borrowed = (index, len(snapshot(client)["return_tracks"][index]["devices"]))
+                c.info("create_return_track", f"Live won't add a return here; using existing return {index}")
+            else:
+                raise CommandError("Live won't add a return track and the Set has none")
 
             ops.load(index, reverb, "return")
             ret = snapshot(client)["return_tracks"][index]
             on_return = [d["name"] for d in ret["devices"]]
-            c.check("Reverb on return", on_return == ["Reverb"], str(on_return))
-            # Live renames an auto-named return after its first device ("C-Return" -> "C-Reverb").
-            name = ret["name"]
+            if borrowed:
+                c.check("Reverb on return", len(on_return) == borrowed[1] + 1 and on_return[-1] == "Reverb",
+                        str(on_return))
+            else:
+                c.check("Reverb on return", on_return == ["Reverb"], str(on_return))
+                # Live renames an auto-named return after its first device ("C-Return" -> "C-Reverb").
+                name = ret["name"]
+            ret_name = ret["name"]
 
             ops.run("set_send", track_index=track, send_index=index, db=-10.0)
             s = client.send("get_mixer", {"track_index": track})["sends"][index]
-            c.check("send to new return", _close(s["db"], -10.0, 0.05) and s["name"] == name,
+            c.check("send to return", _close(s["db"], -10.0, 0.05) and s["name"] == ret_name,
                     f"{s['name']}: {s['display']}")
 
             ops.load(0, limiter, "master")
@@ -497,8 +545,12 @@ def cmd_selftest_returns(client: Client, via_server: bool) -> int:
                         expected_name="Limiter")
             if name is not None:
                 ops.run("delete_return_track", return_index=index, expected_name=name)
+            if borrowed and len(snapshot(client)["return_tracks"][index]["devices"]) > borrowed[1]:
+                client.send("delete_device", {"track_index": index, "device_index": borrowed[1],
+                                              "track_type": "return", "expected_name": "Reverb"})
     snap = snapshot(client)
-    c.check("cleaned up", len(snap["return_tracks"]) == returns
+    restored = not borrowed or len(snap["return_tracks"][borrowed[0]]["devices"]) == borrowed[1]
+    c.check("cleaned up", len(snap["return_tracks"]) == returns and restored
             and len(snap["master_track"]["devices"]) == master_devices,
             f"{len(snap['return_tracks'])} returns, {len(snap['master_track']['devices'])} master devices")
     return c.finish()
@@ -931,6 +983,7 @@ def cmd_selftest_devparams(client: Client, via_server: bool) -> int:
     returns = client.send("get_session_info")["return_track_count"]
     master_n = len(snapshot(client)["master_track"]["devices"])
     name = None
+    borrowed = None
     limiter = False
     with temp_track(client) as track:
         client.send("load_browser_item", {"track_index": track, "item_uri": browser_uri(client, "drums", DRUM_KIT)})
@@ -955,14 +1008,24 @@ def cmd_selftest_devparams(client: Client, via_server: bool) -> int:
                                            track_type="master")["device"]["parameters"] if q["name"].strip() == "Ceiling")
             c.check("master Limiter Ceiling", _close(back["value"], new, 1e-4), f"{ceiling['value']:g} -> {back['value']:g}")
 
-            client.send("create_return_track")
-            client.send("load_browser_item", {"track_index": returns, "item_uri": browser_uri(client, "audio_effects", "Reverb"),
+            # A new return gets Reverb at device 0. When Live won't add one (Live Intro's
+            # 2-return limit), Reverb goes at the end of the last existing return instead.
+            if _new_return(client) is not None:
+                ret, dev = returns, 0
+            elif returns:
+                ret = returns - 1
+                dev = len(snapshot(client)["return_tracks"][ret]["devices"])
+                borrowed = (ret, dev)
+            else:
+                raise CommandError("Live won't add a return track and the Set has none")
+            client.send("load_browser_item", {"track_index": ret, "item_uri": browser_uri(client, "audio_effects", "Reverb"),
                                               "track_type": "return"})
-            name = snapshot(client)["return_tracks"][returns]["name"]
+            if not borrowed:
+                name = snapshot(client)["return_tracks"][ret]["name"]
             # Reverb's Decay Time is stored 0..1; only its display is in seconds.
-            ops.run("set_device_parameter", track_index=returns, device_index=0, value=0.6,
+            ops.run("set_device_parameter", track_index=ret, device_index=dev, value=0.6,
                     parameter_name="Decay Time", track_type="return")
-            decay = next(q for q in ops.run("get_device_parameters", track_index=returns, device_index=0,
+            decay = next(q for q in ops.run("get_device_parameters", track_index=ret, device_index=dev,
                                             track_type="return", **({"name_filter": "decay"} if via_server else {}))
                          ["device"]["parameters"] if q["name"].strip() == "Decay Time")
             c.check("return Reverb Decay Time", _close(decay["value"], 0.6, 1e-3),
@@ -981,8 +1044,13 @@ def cmd_selftest_devparams(client: Client, via_server: bool) -> int:
                                               "expected_name": "Limiter"})
             if name is not None:
                 client.send("delete_return_track", {"return_index": returns, "expected_name": name})
+            if borrowed and len(snapshot(client)["return_tracks"][borrowed[0]]["devices"]) > borrowed[1]:
+                client.send("delete_device", {"track_index": borrowed[0], "device_index": borrowed[1],
+                                              "track_type": "return", "expected_name": "Reverb"})
     snap = snapshot(client)
-    c.check("cleaned up", len(snap["return_tracks"]) == returns and len(snap["master_track"]["devices"]) == master_n)
+    restored = not borrowed or len(snap["return_tracks"][borrowed[0]]["devices"]) == borrowed[1]
+    c.check("cleaned up", len(snap["return_tracks"]) == returns and restored
+            and len(snap["master_track"]["devices"]) == master_n)
     return c.finish()
 
 

@@ -34,7 +34,10 @@ class SaveError(Exception):
 
 
 def parse_title(title: str) -> tuple[str, bool]:
-    """('Untitled', True) from 'Untitled* - Ableton Live 12 Trial'."""
+    """('Untitled', True) from 'Untitled* - Ableton Live 12 Intro'.
+
+    Works for every edition (Intro, Standard, Suite, Trial, Lite): only the
+    ' - Ableton Live' part of the title is matched."""
     m = _TITLE.match(title or "")
     if not m:
         raise SaveError(f"Unexpected Live window title {title!r}")
@@ -214,9 +217,20 @@ if sys.platform == "win32":
         user32.EnumChildWindows(parent, cb, 0)
         return found
 
+    GW_OWNER = 4
+    user32.GetWindow.argtypes = [wintypes.HWND, ctypes.c_uint]
+    user32.GetWindow.restype = wintypes.HWND
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+
+    def _owner(hwnd):
+        return user32.GetWindow(hwnd, GW_OWNER)
+
     def find_live_window():
-        """(hwnd, pid, title) of Live's main window, or raise."""
-        wins = _top_windows(lambda h: _class(h) == LIVE_WINDOW_CLASS)
+        """(hwnd, pid, title) of Live's main window, or raise.
+
+        Live's pop-ups (dialogs, Live Intro's edition-limit notice) share the main
+        window's class but are owned by it; the main window has no owner."""
+        wins = _top_windows(lambda h: _class(h) == LIVE_WINDOW_CLASS and not _owner(h))
         live = [(h, _pid(h)) for h in wins]
         live = [(h, p) for h, p in live if _is_live_exe(_exe(p))]
         if not live:
@@ -225,6 +239,17 @@ if sys.platform == "win32":
             raise SaveError("More than one Ableton Live window found; refusing to guess")
         hwnd, pid = live[0]
         return hwnd, pid, _title(hwnd)
+
+    def live_popups(hwnd, pid) -> list:
+        """Other visible top-level windows of Live's process: dialogs and pop-ups
+        that would take the keystrokes meant for the main window."""
+        out = []
+        for h in _top_windows(lambda w: _pid(w) == pid and w != hwnd):
+            r = wintypes.RECT()
+            user32.GetWindowRect(h, ctypes.byref(r))
+            title = _title(h)
+            out.append(f"{title!r}" if title else f"an untitled {r.right - r.left}x{r.bottom - r.top} window")
+        return out
 
     def _is_foreground(hwnd) -> bool:
         return user32.GetForegroundWindow() == hwnd
@@ -329,11 +354,20 @@ def save_set(folder: Optional[str] = None, filename: Optional[str] = None, timeo
         target_paths(folder, filename)          # validates the name, too
     hwnd, pid, title = find_live_window()
     name, dirty = parse_title(title)
+
+    def no_popups():
+        popups = live_popups(hwnd, pid)
+        if popups:
+            raise SaveError(
+                f"Live has a dialog or pop-up open ({', '.join(popups)}). Close it in Live first "
+                "(for example Live Intro's 'limited in this edition' notice), then save again. "
+                "No keys were sent.")
     if filename is None:
         if name == "Untitled":
             raise SaveError("This Set has never been saved; give folder and filename")
         if not dirty:
             return {"saved": True, "set": name, "note": "no unsaved changes"}
+        no_popups()
         bring_to_front(hwnd)
         send_save_shortcut(hwnd, save_as=False)
         end = time.time() + timeout
@@ -349,6 +383,7 @@ def save_set(folder: Optional[str] = None, filename: Optional[str] = None, timeo
         raise SaveError(f"{existing[0]} already exists; choose another name (no overwrite)")
     create_folders(missing)
     try:
+        no_popups()
         bring_to_front(hwnd)
         send_save_shortcut(hwnd, save_as=(name != "Untitled"))
         dialog = wait_for_save_dialog(pid)

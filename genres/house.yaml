@@ -1,0 +1,115 @@
+# House: general genre conventions only (no specific songs).
+# Schema: genres/README.md. Check with validate_genre_profile("house").
+schema_version: 1
+id: house
+name: House
+summary: Four-on-the-floor dance music around 120-128 BPM with off-beat hats, a clap on 2 and 4, a bass that answers the kick, and 7th/9th chords.
+aliases: [house music, deep house, classic house]
+basis: general genre conventions
+time_signature: 4/4
+
+tempo: {min: 118, max: 128, default: 124}
+
+swing:
+  feel: Light 16th-note swing on hats, shakers and percussion; kick, clap and bass stay straight so the groove stays tight.
+  grooves: ["House Subtle Swung 16ths", "Swing 16ths 54", "Swing MPC 3000 16ths 54"]
+  global_amount: {min: 0.2, max: 0.6, default: 0.4}
+  swung_parts: [closed_hat, open_hat, shaker, percussion]
+  straight_parts: [kick, clap, bass]
+
+drums:
+  steps_per_bar: 16
+  velocity: {accent: 120, normal: 100, ghost: 55}
+  guidance:
+    - Kick on every beat with even velocity; accent beat 1 slightly if anything.
+    - Clap (or clap layered with snare) on beats 2 and 4; an extra clap on the last 16th of a phrase is a common pickup.
+    - Off-beat open hat ("and" of each beat) is the signature; closed hats fill the 16ths with ghosted velocities.
+    - Vary the hats and percussion every 4 or 8 bars; keep kick and clap constant in grooves and drops.
+  patterns:
+    intro:
+      - {name: kick and offbeat hat, kick: "x...x...x...x...", closed_hat: "..x...x...x...x."}
+      - {name: kick and shaker, kick: "x...x...x...x...", shaker: "oxoooxoooxoooxoo", percussion: "......x.......x."}
+    groove:
+      - {name: classic, kick: "x...x...x...x...", clap: "....x.......x...", open_hat: "..x...x...x...x.", closed_hat: "xo..xo..xo..xo.."}
+      - {name: tight 16ths, kick: "x...x...x...x...", clap: "....x.......x...", closed_hat: "o.X.o.X.o.X.o.X.", shaker: "xoooxoooxoooxooo"}
+    build:
+      - name: clap roll
+        kick: "x...x...x...x...x...x...x...x..."
+        clap: "....x.......x.......x...x.x.xxxx"
+        closed_hat: "XoxoXoxoXoxoXoxo"
+      - name: no kick snare roll
+        snare: "x...x...x...x...x.x.x.x.xxxxxxxx"
+        closed_hat: "..x...x...x...x."
+    drop:
+      - {name: classic, kick: "x...x...x...x...", clap: "....x.......x...", open_hat: "..x...x...x...x.", closed_hat: "xo..xo..xo..xo.."}
+      - {name: shaker drive, kick: "x...x...x...x...", clap: "....x.......x...", closed_hat: "o.X.o.X.o.X.o.X.", shaker: "xoooxoooxoooxooo"}
+      - name: two-bar with pickup
+        kick: "x...x...x...x...x...x...x...x..."
+        clap: "....x.......x.......x.......x..x"
+        open_hat: "..x...x...x...x...x...x...x...x."
+        percussion: "......x....x..x.......x..x....x."
+    break:
+      - {name: hats only, closed_hat: "..x...x...x...x.", percussion: "......x.......x."}
+      - {name: clap and shaker, clap: "....x.......x...", shaker: "xoooxoooxoooxooo"}
+    outro:
+      - {name: kick and offbeat hat, kick: "x...x...x...x...", closed_hat: "..x...x...x...x."}
+      - {name: kick clap hat, kick: "x...x...x...x...", clap: "....x.......x...", closed_hat: "..x...x...x...x."}
+
+harmony:
+  modes: [minor, dorian, major]
+  keys: [A minor, F minor, G minor, C minor, D dorian, F major]
+  chord_vocabulary: [min, m7, m9, m11, maj, maj7, maj9, 7, 9, sus4, add9]
+  voicing: Close voicings of 7ths and 9ths between C2 and E4 (MIDI 48-76); stabs short (an 8th or less) on off-beats, or held pads; keep the top note nearly static between chords.
+  register: {low: 48, high: 76}
+  progressions:
+    - {degrees: [i7, iv7], bars_per_chord: 2, mode: minor, notes: Two-chord vamp; the most common house loop.}
+    - {degrees: [i9, VImaj7, VII, iv7], bars_per_chord: 1, mode: minor}
+    - {degrees: [i7, IV7], bars_per_chord: 2, mode: dorian, notes: Dorian vamp with a bright IV.}
+    - {degrees: [IVmaj7, iii7, ii7, Imaj7], bars_per_chord: 1, mode: major, sections: [break]}
+
+bass:
+  register: {low: 28, high: 55}
+  styles:
+    - {name: offbeat, rhythm: "..x...x...x...x.", pitches: Chord root on every off-beat, an octave jump on the last hit of the bar, sections: [groove, drop]}
+    - {name: rolling octaves, rhythm: "..xx..xx..xx..xx", pitches: Root then octave above, alternating, sections: [drop]}
+    - {name: syncopated, rhythm: "x..x..x...x..x..", pitches: Root with a passing note (5th or b7) before the chord change, sections: [groove, drop]}
+
+arrangement:
+  sections:
+    - {name: Intro, type: intro, bars: 16, elements: [kick, closed_hat, percussion], notes: DJ-friendly; drums only.}
+    - {name: Groove, type: groove, bars: 16, elements: [kick, clap, closed_hat, open_hat, bass], enters: [clap, bass, open_hat]}
+    - {name: Breakdown, type: break, bars: 16, elements: [chords, closed_hat, percussion, fx], enters: [chords], leaves: [kick, bass]}
+    - {name: Build, type: build, bars: 8, elements: [kick, clap, closed_hat, chords, fx], enters: [fx], notes: Clap or snare roll and a filter opening into the drop.}
+    - {name: Drop, type: drop, bars: 32, elements: [kick, clap, closed_hat, open_hat, bass, chords, percussion], enters: [bass, open_hat]}
+    - {name: Outro, type: outro, bars: 16, elements: [kick, closed_hat, percussion], leaves: [chords, bass, clap]}
+
+mix:
+  loudest_section: drop
+  relative_levels_db: {kick: 0, bass: -3, clap: -6, open_hat: -10, closed_hat: -12, shaker: -15, percussion: -14, chords: -9, lead: -8, fx: -14}
+  master_peak_max: 0.9
+  notes:
+    - Kick and bass carry the energy; keep the bass out of the kick's way (short notes, or the off-beat pattern).
+    - The drop is the loudest section; intro and outro sit a few dB lower.
+    - Keep master peaks below about 0.9 on Live's meter (nothing clipping).
+
+palette:
+  drum_kit: {category: drums, search: ["909 Core Kit", "707 Core Kit", "Chicago Kit", "808 Core Kit"], fallback: A Drum Rack with Drum Sampler pads from Drum Hits}
+  bass: {category: sounds, search: ["house bass", "sub bass", "bass"], fallback: "Drift: one saw or square oscillator, low-pass around 400 Hz, short decay, mono"}
+  chords: {category: sounds, search: ["organ", "house", "piano", "keys", "stab"], fallback: "Drift: two slightly detuned saws, low-pass, short release, played as off-beat stabs"}
+  lead: {category: sounds, search: ["pluck", "synth lead"], fallback: "Drift: square wave pluck with short filter envelope"}
+  fx: {category: sounds, search: ["riser", "sweep", "noise"], fallback: "Drift noise oscillator into Auto Filter with a rising cutoff envelope"}
+
+rules:
+  - {id: four_on_floor, check: kick_four_on_floor, sections: [groove, drop], expect: true, severity: fail, message: House keeps the kick on every beat in grooves and drops.}
+  - {id: backbeat, check: backbeat, sections: [groove, drop], expect: true, severity: warn, message: Clap or snare on beats 2 and 4.}
+  - {id: offbeat_hat, check: offbeat_open_hat, sections: [drop], expect: true, severity: warn, message: The off-beat open hat is the genre's signature.}
+  - {id: break_without_kick, check: kick_four_on_floor, sections: [break], expect: false, severity: warn, message: The breakdown usually drops the steady kick.}
+
+do:
+  - Keep tempo, kick and clap steady; build interest with hats, percussion, filter moves and arrangement.
+  - Change something every 8 bars (add or remove a part, vary the hats).
+  - Use 7th and 9th chords in close voicings.
+avoid:
+  - Half-time or broken kick patterns in the groove and drop.
+  - Swinging the kick or bass.
+  - Busy chord changes; one or two chords per bar at most.

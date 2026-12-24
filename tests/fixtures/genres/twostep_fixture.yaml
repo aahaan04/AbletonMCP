@@ -1,0 +1,65 @@
+# Test fixture, not a real genre profile: a swung, broken-kick genre used by
+# the unit tests and by selftest-profilecheck (which must flag a straight
+# four-on-the-floor kick, missing swing and a wrong tempo against it).
+schema_version: 1
+id: twostep_fixture
+name: Two-step test fixture
+summary: Fixture for tests; swung hats, broken kick, 130-136 BPM.
+time_signature: 4/4
+tempo: {min: 130, max: 136, default: 132}
+swing:
+  feel: Swung 16ths on hats and shakers; kick and bass straight.
+  grooves: ["Swing 16ths 57", "Swing MPC 3000 16ths 57"]
+  global_amount: {min: 0.5, max: 1.0, default: 0.7}
+  swung_parts: [closed_hat, shaker]
+  straight_parts: [kick, bass]
+drums:
+  steps_per_bar: 16
+  velocity: {accent: 120, normal: 100, ghost: 50}
+  patterns:
+    intro:
+      - {name: hats, closed_hat: "..x...x...x...x."}
+      - {name: hats and shaker, closed_hat: "..x...x...x...x.", shaker: "xoxoxoxoxoxoxoxo"}
+    main:
+      - {name: broken, kick: "x.........x.....", snare: "....x.......x...", closed_hat: "..x...x...x...x."}
+      - {name: broken late, kick: "x......x..x.....", snare: "....x.......x...", closed_hat: "..x.o.x...x.o.x."}
+    break:
+      - {name: no kick, closed_hat: "..x...x...x...x."}
+      - {name: shaker, shaker: "xoxoxoxoxoxoxoxo"}
+    outro:
+      - {name: hats, closed_hat: "..x...x...x...x."}
+      - {name: broken, kick: "x.........x.....", closed_hat: "..x...x...x...x."}
+harmony:
+  modes: [minor, dorian]
+  keys: [F minor, G minor]
+  chord_vocabulary: [m7, m9, maj7]
+  voicing: Close 7ths.
+  register: {low: 48, high: 76}
+  progressions:
+    - {degrees: [i7, iv7], bars_per_chord: 2}
+    - {degrees: [i9, VImaj7], bars_per_chord: 2, mode: minor}
+bass:
+  register: {low: 28, high: 55}
+  styles:
+    - {name: broken, rhythm: "x.........x.....", pitches: Root, sections: [main]}
+arrangement:
+  sections:
+    - {name: Intro, type: intro, bars: 8, elements: [closed_hat]}
+    - {name: Main, type: main, bars: 16, elements: [kick, snare, closed_hat, bass, chords]}
+    - {name: Break, type: break, bars: 8, elements: [chords, closed_hat]}
+    - {name: Main 2, type: main, bars: 16, elements: [kick, snare, closed_hat, bass, chords]}
+    - {name: Outro, type: outro, bars: 8, elements: [kick, closed_hat]}
+mix:
+  loudest_section: main
+  relative_levels_db: {kick: 0, bass: -3, snare: -5, closed_hat: -12}
+  master_peak_max: 0.9
+palette:
+  drum_kit: {category: drums, search: ["Garage Kit", "909 Core Kit"], fallback: Drum Rack}
+  bass: {category: sounds, search: ["sub bass", "bass"], fallback: Drift sine}
+  chords: {category: sounds, search: ["organ", "keys"], fallback: Drift saws}
+rules:
+  - {id: not_four_on_floor, check: kick_four_on_floor, sections: [main], expect: false, severity: fail, message: The main groove is broken-kick, not four-on-the-floor.}
+  - {id: kick_template, check: kick_matches_template, sections: [main], severity: warn, message: Use one of the main kick templates.}
+  - {id: backbeat, check: backbeat, sections: [main], expect: true, severity: warn, message: Snare on 2 and 4.}
+do: [Keep the kick broken.]
+avoid: [Four-on-the-floor kick in the main sections.]

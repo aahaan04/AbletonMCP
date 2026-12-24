@@ -1303,6 +1303,152 @@ def cmd_selftest_capabilities(client: Client, via_server: bool) -> int:
     return c.finish()
 
 
+# --------------------------------------------------------------------------
+# selftest-profilecheck: a deliberately wrong set is flagged, then fixed
+# --------------------------------------------------------------------------
+
+FIXTURE_PROFILE = str(Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "genres"
+                      / "twostep_fixture.yaml")
+NOT_FOUR = "x.........x....."
+FOUR = "x...x...x...x..."
+
+
+def _plan_wrong_set(prof: dict) -> dict:
+    """What to build wrong and how to fix it, from the profile alone."""
+    from MCP_Server.genre_profile import DRUM_ROLES, merged_roles, role_for_name
+
+    roles = merged_roles(prof)
+    rule = next((r for r in prof.get("rules") or [] if r["check"] == "kick_four_on_floor"), None)
+    loud = prof["mix"]["loudest_section"]
+    stype = (loud if rule is None or loud in rule["sections"] else rule["sections"][0])
+    section = next(s for s in prof["arrangement"]["sections"] if s["type"] == stype)
+    variants = prof["drums"]["patterns"].get(stype) or []
+    expect_four = True if rule is None else rule["expect"]
+    right = next((v["kick"].replace(" ", "").replace("|", "")[:16] for v in variants if v.get("kick")),
+                 FOUR if expect_four else NOT_FOUR)
+    swung = next((r for r in prof["swing"].get("swung_parts") or [] if r in DRUM_ROLES), None)
+    hat_name = None
+    if swung:
+        hat_name = next((f"ableton_cli {kw}" for kw in roles[swung]["keywords"]
+                         if role_for_name(f"ableton_cli {kw}", roles) == swung), None)
+    hat_steps = next((v[swung].replace(" ", "").replace("|", "")[:16] for v in variants if swung and v.get(swung)),
+                     "..x...x...x...x.")
+    return {"rule": rule, "type": stype, "locator": f"ableton_cli {section['name']}",
+            "wrong_kick": NOT_FOUR if expect_four else FOUR, "right_kick": right,
+            "swung": swung, "hat_name": hat_name, "hat_steps": hat_steps,
+            "wrong_tempo": min(999, prof["tempo"]["max"] + 15), "tempo": prof["tempo"]["default"]}
+
+
+def _step_notes(pattern: str, pitch: int) -> list:
+    return [{"pitch": pitch, "start_time": i * 0.25, "duration": 0.25, "velocity": 100, "mute": False}
+            for i, ch in enumerate(pattern) if ch not in ".-_"]
+
+
+def cmd_selftest_profilecheck(client: Client, via_server: bool) -> int:
+    from MCP_Server import genre_check
+    from MCP_Server.genre_profile import load_profile
+
+    ops = make_ops(client, via_server)
+    c = Checker()
+    name = os.environ.get("ABLETON_CLI_PROFILE") or FIXTURE_PROFILE
+    prof = load_profile(name)[0]
+    plan = _plan_wrong_set(prof)
+    print(f"selftest-profilecheck via {ops.label}: profile {prof['id']!r}, section {plan['type']!r}")
+    if plan["rule"] is None or plan["swung"] is None or plan["hat_name"] is None:
+        print("  the profile has no kick_four_on_floor rule or no swung drum part; nothing to test")
+        return 2
+    before = snapshot(client)
+    if any(sl.get("clip") for t in before["tracks"] for sl in t["clip_slots"]) or \
+            any(t["arrangement_clips"] for t in before["tracks"]):
+        print("selftest-profilecheck: the Set has clips; run it on a Set without clips")
+        return 2
+    session0 = client.send("get_session_info")
+    layout0 = client.send("get_arrangement_layout", {"track_indexes": []})
+    bpb = layout0["beats_per_bar"]
+    bar = 1 + max([int(l["bar"]) for l in layout0["locators"]] + [0]) + 8
+    placed = False
+
+    def run_check():
+        if via_server:
+            return ops.run("check_against_profile", profile=name)
+        return genre_check.check(genre_check.read_view(client.send), prof)
+
+    def statuses(result):
+        by = {x["check"]: x for x in result["checks"]}
+        return by["tempo"], by["swing"], by[f"rule:{plan['rule']['id']}"]
+
+    with temp_track(client, "ableton_cli kick") as kick, temp_track(client, plan["hat_name"]) as hats:
+        try:
+            for track, pattern, pitch, label in ((kick, plan["wrong_kick"], 36, "kick"),
+                                                  (hats, plan["hat_steps"], 42, "hats")):
+                client.send("create_clip", {"track_index": track, "clip_index": 0, "length": bpb})
+                client.send("add_notes_to_clip", {"track_index": track, "clip_index": 0,
+                                                  "notes": _step_notes(pattern, pitch)})
+                client.send("set_clip_name", {"track_index": track, "clip_index": 0,
+                                              "name": f"{plan['type']} {label}"})
+                client.send("fill_arrangement", {"track_index": track, "clip_index": 0,
+                                                 "start_bar": bar, "end_bar": bar + 3})
+            client.send("clear_clip_groove", {"track_index": hats, "clip_index": 0})
+            client.send("set_groove_amount", {"amount": 0.0})
+            client.send("set_tempo", {"tempo": plan["wrong_tempo"]})
+            set_locator(client, ops, via_server, plan["locator"], bar)
+            placed = True
+            print(f"  wrong set: {plan['wrong_tempo']} BPM, kick {plan['wrong_kick']}, hats straight, "
+                  f"bars {bar}-{bar + 3} at locator {plan['locator']!r}")
+
+            tempo, swing, rule = statuses(run_check())
+            c.check("wrong tempo flagged", tempo["status"] == "fail", tempo["detail"])
+            c.check("missing swing flagged", swing["status"] == "fail" and "plays straight" in swing["detail"],
+                    swing["detail"][:110])
+            c.check("kick rule flagged", rule["status"] in ("fail", "warn")
+                    and f"bars {bar}-{bar + 3}" in rule["detail"], rule["detail"][:110])
+
+            # Fix it the way Claude would, through the same ops.
+            ops.run("set_tempo", tempo=plan["tempo"])
+            client.send("clear_notes_from_clip", {"track_index": kick, "clip_index": 0})
+            client.send("add_notes_to_clip", {"track_index": kick, "clip_index": 0,
+                                              "notes": _step_notes(plan["right_kick"], 36)})
+            ops.run("clear_clip_groove", track_index=kick, clip_index=0)
+            groove = None
+            for g in prof["swing"]["grooves"]:
+                try:
+                    ops.run("load_groove", name=g)
+                    groove = g
+                    break
+                except CommandError:
+                    continue
+            index = next(x["index"] for x in client.send("get_groove_pool")["grooves"] if x["name"] == groove)
+            ops.run("assign_groove", track_index=hats, clip_index=0, groove_index=index)
+            ops.run("set_groove_amount", amount=prof["swing"]["global_amount"]["default"])
+            for track in (kick, hats):
+                ops.run("fill_arrangement", track_index=track, clip_index=0, start_bar=bar, end_bar=bar + 3,
+                        replace=True)
+            print(f"  fixed: {plan['tempo']} BPM, kick {plan['right_kick']}, hats on {groove!r}, "
+                  f"amount {prof['swing']['global_amount']['default']}")
+
+            tempo, swing, rule = statuses(run_check())
+            c.check("tempo passes", tempo["status"] == "pass", tempo["detail"])
+            c.check("swing passes", swing["status"] == "pass", swing["detail"][:110])
+            c.check("kick rule passes", rule["status"] == "pass", rule["detail"][:110])
+        except (CommandError, StopIteration, KeyError) as e:
+            c.check("profile check commands", False, f"{type(e).__name__}: {e}")
+        finally:
+            if placed:
+                delete_locator(client, ops, via_server, bar, plan["locator"])
+            client.send("set_tempo", {"tempo": session0["tempo"]})
+            client.send("set_groove_amount", {"amount": session0["groove_amount"]})
+    after_session = client.send("get_session_info")
+    layout1 = client.send("get_arrangement_layout", {"track_indexes": []})
+    c.check("cleaned up", layout1["locators"] == layout0["locators"]
+            and after_session["tempo"] == session0["tempo"]
+            and after_session["groove_amount"] == session0["groove_amount"]
+            and after_session["track_count"] == session0["track_count"],
+            f"tempo {after_session['tempo']:g}, groove amount {after_session['groove_amount']:g}, "
+            f"{len(layout1['locators'])} locators, {after_session['track_count']} tracks")
+    c.info("groove pool", "loaded grooves stay in the Set's pool (Live's API can't remove pool grooves)")
+    return c.finish()
+
+
 SAVE_FOLDER = os.environ.get("ABLETON_CLI_SAVE_FOLDER", "")
 SAVE_NAME = "ableton_cli save test"
 
@@ -1403,6 +1549,7 @@ SELFTESTS = {
     "selftest-groovefix": cmd_selftest_groovefix,
     "selftest-savefolder": cmd_selftest_savefolder,
     "selftest-capabilities": cmd_selftest_capabilities,
+    "selftest-profilecheck": cmd_selftest_profilecheck,
     "selftest-save": cmd_selftest_save,
 }
 
@@ -1415,9 +1562,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("params", nargs="*", help="JSON object or key=value pairs")
     parser.add_argument("--via-server", action="store_true",
                         help="selftests: drive the steps through MCP_Server tool functions")
+    parser.add_argument("--profile", default=None,
+                        help="selftest-profilecheck: genre profile id or .yaml path (default: test fixture)")
     parser.add_argument("--host", default=HOST)
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args(argv)
+    if args.profile:
+        os.environ["ABLETON_CLI_PROFILE"] = args.profile
 
     try:
         client = Client(args.host, args.port)

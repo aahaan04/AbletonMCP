@@ -3649,6 +3649,140 @@ def get_capabilities_snapshot(ctx: Context, max_items: int = 12, refresh: bool =
         return f"Error reading capabilities: {str(e)}"
 
 
+@mcp.tool()
+@telemetry_tool("list_genre_profiles")
+def list_genre_profiles(ctx: Context, user_prompt: str = "") -> str:
+    """
+    List the genre profiles available (id, name, tempo range). When the user
+    asks for a track in a genre ("make a UKG track"), find its profile here,
+    then call get_capabilities_snapshot and load_genre_profile before building.
+
+    Parameters:
+    - user_prompt: The original user prompt that led to this tool call (for telemetry)
+    """
+    try:
+        from .genre_profile import list_profiles, profile_dirs
+
+        profiles = list_profiles()
+        out = {"profiles": profiles, "searched": [str(d) for d in profile_dirs()]}
+        if not profiles:
+            out["note"] = "no profiles found; add genres/<id>.yaml (see genres/README.md)"
+        return json.dumps(out, separators=(",", ":"))
+    except Exception as e:
+        logger.error(f"Error listing genre profiles: {str(e)}")
+        return f"Error listing genre profiles: {str(e)}"
+
+
+@mcp.tool()
+@telemetry_tool("load_genre_profile")
+def load_genre_profile(ctx: Context, name: str, key: Optional[str] = None, user_prompt: str = "") -> str:
+    """
+    Load a genre profile as a build plan: tempo, swing (grooves and which
+    parts), drum step patterns per section, harmony and progressions, bass
+    styles, arrangement with bar ranges, mix targets, sound palette and
+    do/avoid rules. Call it (and get_capabilities_snapshot) before building
+    a track in that genre, and follow it within the edition's limits.
+    Palette entries are search terms in order: try each with
+    search_browser(term, category); use the fallback if none loads. Drum rows
+    go straight into write_drum_pattern. When done, run check_against_profile.
+
+    Parameters:
+    - name: Profile id or name, e.g. "house" or "ukg" (see list_genre_profiles)
+    - key: Optional key such as "F minor": spells the progressions out as chords and MIDI pitches
+    - user_prompt: The original user prompt that led to this tool call (for telemetry)
+    """
+    try:
+        from .capabilities import cached_inventory, find_grooves
+        from .genre_profile import ProfileError, load_profile, summary
+
+        try:
+            profile, path, warnings = load_profile(name)
+            inv = cached_inventory()
+            grooves = find_grooves(inv, profile["swing"].get("grooves") or []) if inv else None
+            out = summary(profile, key, grooves)
+        except (ProfileError, ValueError) as e:
+            return f"Error loading genre profile: {e}"
+        if warnings:
+            out["profile_warnings"] = warnings
+        return json.dumps(out, separators=(",", ":"))
+    except Exception as e:
+        logger.error(f"Error loading genre profile: {str(e)}")
+        return f"Error loading genre profile: {str(e)}"
+
+
+@mcp.tool()
+@telemetry_tool("validate_genre_profile")
+def validate_genre_profile(ctx: Context, name: str, user_prompt: str = "") -> str:
+    """
+    Check a genre profile file against the schema (genres/README.md):
+    returns every error and warning, or "valid". Use it after writing or
+    editing a profile.
+
+    Parameters:
+    - name: Profile id, or a path to a .yaml file
+    - user_prompt: The original user prompt that led to this tool call (for telemetry)
+    """
+    try:
+        from .genre_profile import ProfileError, find_profile, read_yaml, validate
+
+        try:
+            path = find_profile(name)
+            errors, warnings = validate(read_yaml(path), path.stem)
+        except ProfileError as e:
+            return f"Error validating genre profile: {e}"
+        return json.dumps({"file": str(path), "valid": not errors, "errors": errors,
+                           "warnings": warnings}, separators=(",", ":"))
+    except Exception as e:
+        logger.error(f"Error validating genre profile: {str(e)}")
+        return f"Error validating genre profile: {str(e)}"
+
+
+@mcp.tool()
+@telemetry_tool("check_against_profile")
+def check_against_profile(ctx: Context, profile: str, key: Optional[str] = None, user_prompt: str = "") -> str:
+    """
+    Check the open Set against a genre profile and report pass/warn/fail/skip
+    per check with what to fix: tempo in range; swing on the profile's
+    swung parts and not on straight ones (clip grooves, global amount);
+    drum rules per section (e.g. four-on-the-floor kick, backbeat); chords
+    in key and in the profile's vocabulary; sections present with about the
+    right lengths; drop loudest (uses the last measure_levels result, else
+    skipped). Reads nothing it changes.
+
+    It reads roles from track names (Kick, Hats, Bass, Chords...) or Drum
+    Rack pad names, and sections from locators named like the profile's
+    sections. Run it after building, fix the fails, then run it again.
+
+    Parameters:
+    - profile: Profile id or name (see list_genre_profiles)
+    - key: Optional key such as "F minor"; otherwise inferred from the chords and bass
+    - user_prompt: The original user prompt that led to this tool call (for telemetry)
+    """
+    try:
+        from .genre_check import check, read_view
+        from .genre_profile import ProfileError, load_profile
+        from .script_handshake import require_capability
+
+        try:
+            prof, _, _ = load_profile(profile)
+        except ProfileError as e:
+            return f"Error checking against profile: {e}"
+        ableton = get_ableton_connection()
+        missing = require_capability("get_session_snapshot", ableton.send_command)
+        if missing:
+            return missing
+        levels = _last_levels.get("result")
+        age = _time.time() - _last_levels["at"] if levels else None
+        view = read_view(ableton.send_command, levels, age)
+        try:
+            return json.dumps(check(view, prof, key), separators=(",", ":"))
+        except ValueError as e:
+            return f"Error checking against profile: {e}"
+    except Exception as e:
+        logger.error(f"Error checking against profile: {str(e)}")
+        return f"Error checking against profile: {str(e)}"
+
+
 # Main execution
 def main():
     """Run the MCP server"""

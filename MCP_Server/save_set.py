@@ -34,7 +34,10 @@ class SaveError(Exception):
 
 
 def parse_title(title: str) -> tuple[str, bool]:
-    """('Untitled', True) from 'Untitled* - Ableton Live 12 Trial'."""
+    """('Untitled', True) from 'Untitled* - Ableton Live 12 Intro'.
+
+    Works for every edition (Intro, Standard, Suite, Trial, Lite): only the
+    ' - Ableton Live' part of the title is matched."""
     m = _TITLE.match(title or "")
     if not m:
         raise SaveError(f"Unexpected Live window title {title!r}")

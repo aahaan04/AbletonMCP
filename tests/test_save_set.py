@@ -17,12 +17,26 @@ from tests.test_clip_notes import call, _silence_telemetry  # noqa: F401
 
 
 @pytest.mark.parametrize("title,expected", [
-    ("Untitled* - Ableton Live 12 Trial", ("Untitled", True)),
+    ("Untitled* - Ableton Live 12 Intro", ("Untitled", True)),
+    ("My Track - Ableton Live 12 Intro", ("My Track", False)),
     ("My Track - Ableton Live 12 Suite", ("My Track", False)),
+    ("Song* - Ableton Live 12 Standard", ("Song", True)),
     ("A - B* - Ableton Live 12 Trial", ("A - B", True)),
 ])
 def test_parse_title(title, expected):
     assert ss.parse_title(title) == expected
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only helpers")
+@pytest.mark.parametrize("exe,is_live", [
+    (r"C:\ProgramData\Ableton\Live 12 Intro\Program\Ableton Live 12 Intro.exe", True),
+    (r"C:\ProgramData\Ableton\Live 12 Suite\Program\Ableton Live 12 Suite.exe", True),
+    (r"C:\ProgramData\Ableton\Live 12 Trial\Program\Ableton Live 12 Trial.exe", True),
+    (r"C:\Windows\notepad.exe", False),
+    (r"C:\ProgramData\Ableton\Live 12 Intro\Program\Push3.exe", False),
+])
+def test_live_exe_any_edition(exe, is_live):
+    assert ss._is_live_exe(exe) is is_live
 
 
 def test_parse_title_refuses_other_windows():
@@ -71,7 +85,7 @@ def test_existing_folder_anywhere_is_fine(tmp_path, roots):
 
 
 def test_refusal_happens_before_live_is_touched(monkeypatch, roots, tmp_path):
-    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Trial")
+    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Intro")
     monkeypatch.setattr(ss, "find_live_window", lambda: sent.append("find") or (1, 2, "x"), raising=False)
     with pytest.raises(ss.SaveError, match="only creates folders inside"):
         ss.save_set(str(tmp_path / "Nope"), "Song")
@@ -79,8 +93,8 @@ def test_refusal_happens_before_live_is_touched(monkeypatch, roots, tmp_path):
 
 
 def _fake_save_as(monkeypatch, succeed):
-    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Trial")
-    state = {"title": "Untitled* - Ableton Live 12 Trial"}
+    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Intro")
+    state = {"title": "Untitled* - Ableton Live 12 Intro"}
 
     def fill(dialog, path):
         if not succeed:
@@ -89,7 +103,7 @@ def _fake_save_as(monkeypatch, succeed):
         p = Path(path)
         (p.parent / f"{p.stem} Project").mkdir()
         (p.parent / f"{p.stem} Project" / p.name).write_bytes(b"als")
-        state["title"] = f"{p.stem} - Ableton Live 12 Trial"
+        state["title"] = f"{p.stem} - Ableton Live 12 Intro"
 
     monkeypatch.setattr(ss, "wait_for_save_dialog", lambda pid: 7, raising=False)
     monkeypatch.setattr(ss, "fill_and_confirm", fill, raising=False)
@@ -124,21 +138,21 @@ def _fake_live(monkeypatch, title):
 
 
 def test_untitled_set_needs_a_name(monkeypatch):
-    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Trial")
+    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Intro")
     with pytest.raises(ss.SaveError, match="never been saved"):
         ss.save_set()
     assert sent == []
 
 
 def test_clean_set_is_not_touched(monkeypatch):
-    sent = _fake_live(monkeypatch, "Song - Ableton Live 12 Trial")
+    sent = _fake_live(monkeypatch, "Song - Ableton Live 12 Intro")
     assert ss.save_set()["note"] == "no unsaved changes" and sent == []
 
 
 def test_existing_target_is_never_overwritten(monkeypatch, tmp_path):
     (tmp_path / "Song Project").mkdir()
     (tmp_path / "Song Project" / "Song.als").write_bytes(b"x")
-    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Trial")
+    sent = _fake_live(monkeypatch, "Untitled* - Ableton Live 12 Intro")
     with pytest.raises(ss.SaveError, match="already exists"):
         ss.save_set(str(tmp_path), "Song")
     assert sent == []

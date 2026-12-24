@@ -70,8 +70,8 @@ harmony:
 bass:
   register: {low: 28, high: 55}
   styles:
-    - {name: offbeat, rhythm: "..x...x...x...x.", pitches: Chord root on every off-beat, an octave jump on the last hit of the bar, sections: [groove, drop]}
-    - {name: rolling octaves, rhythm: "..xx..xx..xx..xx", pitches: Root then octave above, alternating, sections: [drop]}
+    - {name: offbeat, rhythm: "..x...x...x...x.", pitches: "Chord root on every off-beat, an octave jump on the last hit of the bar", sections: [groove, drop]}
+    - {name: rolling octaves, rhythm: "..xx..xx..xx..xx", pitches: "Root then octave above, alternating", sections: [drop]}
     - {name: syncopated, rhythm: "x..x..x...x..x..", pitches: Root with a passing note (5th or b7) before the chord change, sections: [groove, drop]}
 
 arrangement:

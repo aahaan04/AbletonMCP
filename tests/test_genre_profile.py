@@ -40,6 +40,17 @@ def test_profiles_validate(path):
     assert errors == []
 
 
+def test_unquoted_comma_in_flow_mapping_is_an_error(tmp_path):
+    """In {...}, an unquoted comma ends the value: the rest of the text becomes
+    a key with no value, and the profile would silently lose text."""
+    import yaml
+    data = fixture()
+    style = yaml.safe_load("{name: s, rhythm: 'x...x...x...x...', pitches: Root, then the fifth}")
+    data["bass"]["styles"] = [style]
+    errs = errors_of(data)
+    assert any("then the fifth" in e and "quote strings that contain commas" in e for e in errs)
+
+
 def test_house_profile_content():
     p, path, warnings = gp.load_profile("house")
     assert path.parent == gp.REPO_GENRES and warnings == []

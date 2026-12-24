@@ -58,7 +58,7 @@ palette:
   bass: {category: sounds, search: ["sub bass", "bass"], fallback: Drift sine}
   chords: {category: sounds, search: ["organ", "keys"], fallback: Drift saws}
 rules:
-  - {id: not_four_on_floor, check: kick_four_on_floor, sections: [main], expect: false, severity: fail, message: The main groove is broken-kick, not four-on-the-floor.}
+  - {id: not_four_on_floor, check: kick_four_on_floor, sections: [main], expect: false, severity: fail, message: "The main groove is broken-kick, not four-on-the-floor."}
   - {id: kick_template, check: kick_matches_template, sections: [main], severity: warn, message: Use one of the main kick templates.}
   - {id: backbeat, check: backbeat, sections: [main], expect: true, severity: warn, message: Snare on 2 and 4.}
 do: [Keep the kick broken.]

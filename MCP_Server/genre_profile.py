@@ -395,11 +395,27 @@ class _V:
         return r
 
 
+def _empty_values(node: Any, where: str, v: "_V") -> None:
+    """A key with no value is nearly always a YAML slip: inside a {...} mapping an
+    unquoted comma ends the value, and the rest of the text becomes a new key."""
+    if isinstance(node, dict):
+        for k, val in node.items():
+            w = f"{where}.{k}"
+            if val is None:
+                v.err(w, "has no value (inside {...}, an unquoted comma splits text: quote strings that contain commas)")
+            else:
+                _empty_values(val, w, v)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            _empty_values(item, f"{where}[{i}]", v)
+
+
 def validate(data: Any, file_stem: Optional[str] = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a parsed profile. Errors make it unusable."""
     v = _V()
     if not isinstance(data, dict):
         return ["top level must be a mapping"], []
+    _empty_values(data, "profile", v)
     known_top = {"schema_version", "id", "name", "summary", "aliases", "basis", "time_signature", "tempo",
                  "swing", "roles", "drums", "harmony", "bass", "arrangement", "mix", "palette", "rules",
                  "do", "avoid", "notes"}

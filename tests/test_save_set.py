@@ -131,6 +131,7 @@ def test_failed_save_removes_the_folders_it_created(monkeypatch, roots):
 def _fake_live(monkeypatch, title):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(ss, "find_live_window", lambda: (1, 2, title), raising=False)
+    monkeypatch.setattr(ss, "live_popups", lambda hwnd, pid: [], raising=False)
     sent = []
     monkeypatch.setattr(ss, "bring_to_front", lambda h: sent.append("front"), raising=False)
     monkeypatch.setattr(ss, "send_save_shortcut", lambda h, save_as: sent.append(("keys", save_as)), raising=False)
@@ -142,6 +143,22 @@ def test_untitled_set_needs_a_name(monkeypatch):
     with pytest.raises(ss.SaveError, match="never been saved"):
         ss.save_set()
     assert sent == []
+
+
+def test_open_popup_blocks_keys(monkeypatch):
+    """Live Intro's edition-limit notice is owned by the main window; keys sent
+    then would land in the notice, so save_set refuses until it is closed."""
+    sent = _fake_live(monkeypatch, "Song* - Ableton Live 12 Intro")
+    monkeypatch.setattr(ss, "live_popups", lambda hwnd, pid: ["an untitled 429x221 window"])
+    with pytest.raises(ss.SaveError, match="dialog or pop-up open.*No keys were sent"):
+        ss.save_set()
+    assert sent == []
+
+
+def test_popup_ignored_when_nothing_to_save(monkeypatch):
+    sent = _fake_live(monkeypatch, "Song - Ableton Live 12 Intro")
+    monkeypatch.setattr(ss, "live_popups", lambda hwnd, pid: ["an untitled 429x221 window"])
+    assert ss.save_set()["note"] == "no unsaved changes" and sent == []
 
 
 def test_clean_set_is_not_touched(monkeypatch):
